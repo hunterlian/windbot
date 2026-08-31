@@ -499,7 +499,7 @@ namespace WindBot.Game
                     if (ShouldExecute(exec, card, ExecutorType.Activate, descs[i], timing))
                     {
                         _dialogs.SendChaining(card.Name);
-                        return i;
+                        return DecisionPrompt.ChooseChain(cards, forces, i);
                     }
                 }
             }
@@ -513,7 +513,7 @@ namespace WindBot.Game
                 }
             }
             // Don't do anything.
-            return -1;
+            return DecisionPrompt.ChooseChain(cards, forces, -1);
         }
         
         /// <summary>
@@ -570,12 +570,17 @@ namespace WindBot.Game
         /// <returns>True for yes, false for no.</returns>
         public bool OnSelectEffectYn(ClientCard card, int desc)
         {
+            bool proposed = false;
             foreach (CardExecutor exec in Executor.Executors)
             {
                 if (ShouldExecute(exec, card, ExecutorType.Activate, desc))
-                    return true;
+                {
+                    proposed = true;
+                    break;
+                }
             }
-            return false;
+            string name = card == null || string.IsNullOrEmpty(card.Name) ? "未知卡片" : card.Name;
+            return DecisionPrompt.ConfirmBoolean("ChatGPT 半自動：發動效果", name, proposed);
         }
 
         /// <summary>
@@ -680,12 +685,20 @@ namespace WindBot.Game
 
             int result = Executor.OnSelectOption(options);
             if (result >= 0 && result < options.Count)
-                return result;
+                return ConfirmOptionSelection(options, result);
 
             if (selectorSelected >= 0 && selectorSelected < options.Count)
-                return selectorSelected;
+                return ConfirmOptionSelection(options, selectorSelected);
 
-            return 0; // Always select the first option.
+            return ConfirmOptionSelection(options, 0); // Always select the first option.
+        }
+
+        private int ConfirmOptionSelection(IList<int> options, int proposed)
+        {
+            IList<string> labels = new List<string>();
+            for (int i = 0; i < options.Count; ++i)
+                labels.Add("效果選項代碼 " + options[i]);
+            return DecisionPrompt.ChooseOption("ChatGPT 半自動：選擇效果", labels, proposed, false);
         }
 
         public uint OnSelectPlace(int cardId, int count, uint available)
@@ -1160,8 +1173,9 @@ namespace WindBot.Game
             int selected = m_yesno;
             m_yesno = -1;
             if (selected != -1)
-                return selected > 0;
-            return Executor.OnSelectYesNo(desc);
+                return DecisionPrompt.ConfirmBoolean("ChatGPT 半自動：確認", "提示代碼 " + desc, selected > 0);
+            bool proposed = Executor.OnSelectYesNo(desc);
+            return DecisionPrompt.ConfirmBoolean("ChatGPT 半自動：確認", "提示代碼 " + desc, proposed);
         }
 
         /// <summary>
