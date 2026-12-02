@@ -84,7 +84,7 @@ namespace WindBot.Game.AI.Decks
             AddExecutor(ExecutorType.MonsterSet, Lily, () => Bot.GetMonsterCount() == 0);
             AddExecutor(ExecutorType.MonsterSet, Snake, () => Bot.GetMonsterCount() == 0);
             AddExecutor(ExecutorType.MonsterSet, Exiled, () => Bot.GetMonsterCount() == 0);
-            AddExecutor(ExecutorType.Repos, DefaultMonsterRepos);
+            AddExecutor(ExecutorType.Repos, SafeRepos);
             AddExecutor(ExecutorType.SpellSet, SetBackrow);
         }
 
@@ -149,6 +149,29 @@ namespace WindBot.Game.AI.Decks
             if (Card.Id == Faith) return Bot.GetGraveyardSpells().Count > 0;
             return Card.Id == Fiber && (ResetGain() >= 1 || Bot.LifePoints <= EnemyPower());
         }
+        private bool SafeRepos()
+        {
+            // Never flip a protected set card through the generic reposition fallback.
+            if(Card.IsFacedown()) return false;
+            if(Card.Id==Reaper) return Card.IsDefense() && Enemy.GetMonsterCount()==0 && !Util.IsTurn1OrMain2();
+            if(Card.IsAttack()) return !CanPressure(Card.Attack) && Card.Defense>Card.Attack;
+            return !Util.IsTurn1OrMain2() && CanPressure(Card.Attack) && Card.Attack>0;
+        }
+        public override bool OnSelectBattleReplay()
+        {
+            var a=Bot.BattlingMonster;
+            if(a==null) return false;
+            var defenders=Enemy.GetMonsters();
+            if(defenders.Count==0) return true;
+            return defenders.Any(c=>c.IsFacedown() ? a.Attack>=1600 || a.Id==Lady :
+                c.Id!=Reaper && a.Attack>c.GetDefensePower() || a.Id==Lady && c.IsCode(Reaper,BLS,Jinzo));
+        }
+        public override bool OnPreActivate(ClientCard card)
+        {
+            // Only examine public, face-up Jinzo for trap suppression.
+            return !card.IsTrap() || !Bot.GetFaceupMonsters().Concat(Enemy.GetFaceupMonsters())
+                .Any(c=>c.Id==Jinzo && !c.IsDisabled());
+        }
         private bool RecoverSpell()
         {
             var target = Bot.GetGraveyardSpells().OrderByDescending(c => SpellValue(c.Id)).FirstOrDefault();
@@ -211,7 +234,7 @@ namespace WindBot.Game.AI.Decks
         {
             return EnemyPower() >= Bot.LifePoints ||
                 (Enemy.GetMonsterCount() > Bot.GetMonsterCount() &&
-                Enemy.GetFaceupMonsters().Any(c=>c.IsAttack() && !CanPressure(c.Attack+1)));
+                Enemy.GetFaceupMonsters().Any(c=>c.IsAttack() && !Bot.GetFaceupMonsters().Any(b=>b.Attack>c.Attack)));
         }
         private bool VortexEffect()
         {
